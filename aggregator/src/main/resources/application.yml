@@ -1,0 +1,35 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: aggregator
+  sql:
+    init:
+      mode: always            # run schema.sql on every startup (it is idempotent)
+  mvc:
+    problemdetails:
+      enabled: true           # RFC 9457 JSON bodies for 4xx/5xx errors
+
+aggregator:
+  db-path: ${AGGREGATOR_DB_PATH:./data/aggregator.db}
+
+  # Deterministic precedence: the client view comes from the first provider in this list
+  # that has any stored data for the match. Score and commentary always come from the same provider.
+  provider-precedence:
+    - provider-a
+    - provider-b
+
+  matches:
+    - id: match-1001
+      name: "Mumbai Strikers vs Chennai Kings"
+      provider-match-ids:
+        provider-a: a-match-1001
+        provider-b: b-match-1001
+
+  provider-b:
+    polling-enabled: ${PROVIDER_B_POLLING:true}
+    base-url: ${PROVIDER_B_URL:http://localhost:8081}
+    poll-interval: 2s
+    connect-timeout: 1s
+    read-timeout: 2s

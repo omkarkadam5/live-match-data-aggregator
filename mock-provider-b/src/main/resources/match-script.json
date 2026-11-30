@@ -1,0 +1,69 @@
+{
+  "providerMatchId": "b-match-1001",
+  "startTime": "2026-10-22T14:00:00Z",
+  "stepSpacingSeconds": 30,
+  "steps": [
+    { "name": "pre-match", "type": "publish",
+      "snapshot": { "sequence": 10, "revision": 1, "status": "scheduled", "innings": 1, "runs": 0, "wickets": 0, "overs": "0.0" } },
+
+    { "name": "match goes live", "type": "publish",
+      "snapshot": { "sequence": 11, "revision": 1, "status": "live", "innings": 1, "runs": 0, "wickets": 0, "overs": "0.0" } },
+
+    { "name": "0.1 dot ball", "type": "publish",
+      "snapshot": { "sequence": 12, "revision": 1, "status": "live", "innings": 1, "runs": 0, "wickets": 0, "overs": "0.1" },
+      "balls": [ { "ballId": "inn1-0.1", "sequence": 70, "revision": 1, "innings": 1, "over": 0, "ball": 1,
+                   "text": "Good length, defended back to the bowler." } ] },
+
+    { "name": "0.2 four", "type": "publish",
+      "snapshot": { "sequence": 13, "revision": 1, "status": "live", "innings": 1, "runs": 4, "wickets": 0, "overs": "0.2" },
+      "balls": [ { "ballId": "inn1-0.2", "sequence": 71, "revision": 1, "innings": 1, "over": 0, "ball": 2,
+                   "text": "Short and wide, cut away for four." } ] },
+
+    { "name": "unchanged response", "type": "unchanged" },
+
+    { "name": "0.3 single", "type": "publish",
+      "snapshot": { "sequence": 14, "revision": 1, "status": "live", "innings": 1, "runs": 5, "wickets": 0, "overs": "0.3" },
+      "balls": [ { "ballId": "inn1-0.3", "sequence": 72, "revision": 1, "innings": 1, "over": 0, "ball": 3,
+                   "text": "Pushed to mid-on, quick single." } ] },
+
+    { "name": "provider outage", "type": "error", "httpStatus": 503 },
+
+    { "name": "provider outage continues", "type": "error", "httpStatus": 503 },
+
+    { "name": "0.4 wicket", "type": "publish",
+      "snapshot": { "sequence": 15, "revision": 1, "status": "live", "innings": 1, "runs": 5, "wickets": 1, "overs": "0.4" },
+      "balls": [ { "ballId": "inn1-0.4", "sequence": 73, "revision": 1, "innings": 1, "over": 0, "ball": 4,
+                   "text": "Edged and taken at first slip!" } ] },
+
+    { "name": "stale replica: serves the 0.3 state again, with a fresh asOf", "type": "stale", "staleOfStep": 5 },
+
+    { "name": "0.5 two runs, plus a correction of the 0.2 commentary", "type": "publish",
+      "snapshot": { "sequence": 16, "revision": 1, "status": "live", "innings": 1, "runs": 7, "wickets": 1, "overs": "0.5" },
+      "balls": [
+        { "ballId": "inn1-0.5", "sequence": 74, "revision": 1, "innings": 1, "over": 0, "ball": 5,
+          "text": "Worked off the pads, two runs." },
+        { "ballId": "inn1-0.2", "sequence": 71, "revision": 2, "innings": 1, "over": 0, "ball": 2,
+          "text": "Short and wide, slashed over point for four." } ] },
+
+    { "name": "score correction of snapshot 16 (overthrow added)", "type": "publish",
+      "snapshot": { "sequence": 16, "revision": 2, "status": "live", "innings": 1, "runs": 8, "wickets": 1, "overs": "0.5" } },
+
+    { "name": "0.6 end of over", "type": "publish",
+      "snapshot": { "sequence": 17, "revision": 1, "status": "live", "innings": 1, "runs": 8, "wickets": 1, "overs": "1.0" },
+      "balls": [ { "ballId": "inn1-0.6", "sequence": 75, "revision": 1, "innings": 1, "over": 0, "ball": 6,
+                   "text": "Yorker, dug out. End of the over." } ] },
+
+    { "name": "innings break", "type": "publish",
+      "snapshot": { "sequence": 18, "revision": 1, "status": "innings_break", "innings": 1, "runs": 8, "wickets": 1, "overs": "1.0" } },
+
+    { "name": "second innings, 0.1 six", "type": "publish",
+      "snapshot": { "sequence": 19, "revision": 1, "status": "live", "innings": 2, "runs": 6, "wickets": 0, "overs": "0.1" },
+      "balls": [ { "ballId": "inn2-0.1", "sequence": 76, "revision": 1, "innings": 2, "over": 0, "ball": 1,
+                   "text": "Launched over long-on for six!" } ] },
+
+    { "name": "match completed", "type": "publish",
+      "snapshot": { "sequence": 20, "revision": 1, "status": "completed", "innings": 2, "runs": 9, "wickets": 0, "overs": "0.2" },
+      "balls": [ { "ballId": "inn2-0.2", "sequence": 77, "revision": 1, "innings": 2, "over": 0, "ball": 2,
+                   "text": "Driven through cover for three. That wins it." } ] }
+  ]
+}

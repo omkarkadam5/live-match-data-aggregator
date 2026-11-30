@@ -1,0 +1,17 @@
+spring:
+  application:
+    name: mock-provider-a
+  main:
+    web-application-type: none
+    banner-mode: off
+
+mock-a:
+  # Where to POST webhook events.
+  target-url: ${MOCK_A_TARGET_URL:http://localhost:8080/webhooks/provider-a}
+  # A scenario name under src/main/resources/scenarios (match, worked-example), or a path to a .json file.
+  scenario: match
+  # Pause between deliveries, so a person can watch the client API change.
+  delay: 1s
+  # A delivery that gets a 5xx or no response is retried with the same deliveryId.
+  max-attempts: 5
+  retry-backoff: 1s

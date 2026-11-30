@@ -1,0 +1,11 @@
+server:
+  port: 8081
+
+spring:
+  application:
+    name: mock-provider-b
+
+mock:
+  script: classpath:match-script.json
+  # Move to the next scripted step this often. 0s disables auto-advance (use the /control endpoints instead).
+  auto-advance-interval: ${MOCK_B_AUTO_ADVANCE:3s}
