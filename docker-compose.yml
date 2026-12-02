@@ -1,0 +1,49 @@
+# docker compose up --build                  starts mock Provider B and the aggregator
+# docker compose run --rm mock-provider-a    replays Provider A's webhook scenario, then exits
+# docker compose down -v                     stops everything and deletes the database volume
+
+services:
+  mock-provider-b:
+    build:
+      context: .
+      target: mock-provider-b
+    ports:
+      - "8081:8081"
+    environment:
+      MOCK_B_AUTO_ADVANCE: ${MOCK_B_AUTO_ADVANCE:-3s}
+
+  aggregator:
+    build:
+      context: .
+      target: aggregator
+    ports:
+      - "8080:8080"
+    environment:
+      PROVIDER_B_URL: http://mock-provider-b:8081
+      PROVIDER_B_POLLING: ${PROVIDER_B_POLLING:-true}
+      AGGREGATOR_DB_PATH: /data/aggregator.db
+    volumes:
+      - aggregator-data:/data       # the SQLite file survives container restarts
+    depends_on:
+      - mock-provider-b
+    healthcheck:
+      # Healthy once the HTTP port accepts connections (no curl in the JRE image, so bash's /dev/tcp is used).
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  # A one-shot CLI, so it only runs on demand: docker compose run --rm mock-provider-a [--mock-a.scenario=...]
+  mock-provider-a:
+    build:
+      context: .
+      target: mock-provider-a
+    profiles: ["push"]
+    environment:
+      MOCK_A_TARGET_URL: http://aggregator:8080/webhooks/provider-a
+    depends_on:
+      aggregator:
+        condition: service_healthy
+
+volumes:
+  aggregator-data:

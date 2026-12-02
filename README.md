@@ -18,18 +18,63 @@ Design decisions and limits are in [DESIGN.md](DESIGN.md).
 
 ## Requirements
 
-- **JDK 21** (`java -version`). Nothing else: the Maven wrapper (`./mvnw`) downloads Maven, and SQLite is
-  embedded.
-- Ports 8080 and 8081 must be free.
+One of these two:
 
-## Build and test
+- **Docker** with Compose v2 (`docker compose version`). Nothing else is needed.
+- **JDK 21** (`java -version`). The Maven wrapper (`./mvnw`) downloads Maven, and SQLite is embedded.
+
+Ports 8080 and 8081 must be free.
+
+## Quick start with Docker
+
+Run every command from the repository root.
+
+```bash
+docker build --target test .        # run all 39 tests inside Docker (the build fails if any test fails)
+docker compose up --build -d        # start mock Provider B (8081) and the aggregator (8080)
+```
+
+Provider B advances one scripted step every 3 seconds, and the aggregator polls it every 2 seconds. Watch the
+match evolve. `source` is `provider-b` because Provider A has sent nothing yet:
+
+```bash
+curl -s localhost:8080/matches/match-1001/score
+curl -s localhost:8080/matches/match-1001/commentary
+```
+
+Replay Provider A's webhooks: 15 deliveries, one per second. It prints how the aggregator handled each one, then
+exits:
+
+```bash
+docker compose run --rm mock-provider-a
+```
+
+The view switches to `source: provider-a`. The final state is `completed`, innings 2, `9/0` in `0.2` overs, with
+8 balls.
+
+```bash
+docker compose restart aggregator   # restart check: the same score and commentary are served afterwards
+docker compose logs -f aggregator   # poll and webhook logs
+docker compose down -v              # stop everything and delete the database volume
+```
+
+To replay the assignment's worked example table instead, against a fresh database with polling off:
+
+```bash
+docker compose down -v
+PROVIDER_B_POLLING=false docker compose up -d
+docker compose run --rm mock-provider-a --mock-a.scenario=worked-example --mock-a.delay=0s
+curl -s localhost:8080/matches/match-1001/commentary
+```
+
+## Build and test without Docker
 
 ```bash
 ./mvnw test                      # all tests, all modules
 ./mvnw -DskipTests package       # builds the three jars under */target/
 ```
 
-## Run it locally
+## Run without Docker
 
 Run every command from the repository root, after `./mvnw -DskipTests package`.
 
@@ -214,9 +259,53 @@ demonstrates.
 A delivery that gets a `5xx` or no response is retried with the same body, up to `--mock-a.max-attempts` times
 (default 5). A `4xx` is not retried. The CLI exits with code 1 if any delivery failed.
 
+## Key design decisions
+
+Each one is explained in more detail in [DESIGN.md](DESIGN.md).
+
+- **Java 21, Spring Boot, SQLite through `JdbcTemplate`.** SQLite is a single embedded file, so there is nothing
+  to install and restarting is just reopening the file. It still has real ACID transactions. The SQL is also
+  valid PostgreSQL, which is what I would use in production.
+- **Each rule is one conditional SQL statement**, not read-compare-write in Java, so concurrent updates can't
+  race:
+  - A snapshot is upserted `WHERE (sequence, revision) > stored`.
+  - A ball is upserted `WHERE revision > stored`.
+  - A delivery is recorded with `ON CONFLICT DO NOTHING`.
+- **One transaction per webhook delivery.** The `deliveryId`, the snapshot and the ball commit together, and the
+  `200` is sent only after the commit. A retry after a crash is therefore either processed fresh or answered
+  `duplicate`: at-least-once delivery, effectively-once processing.
+- **Snapshot and ball are judged independently.** A stale snapshot is ignored, but the new ball in the same
+  delivery is still stored.
+- **Timestamps never decide anything.** `occurredAt`/`asOf` are stored for display only. The order comes from
+  `(sequence, revision)` within one provider.
+- **Both providers are stored side by side, and the client view is chosen at read time.** The view comes from
+  the first provider in `aggregator.provider-precedence` (A, then B) that has data. Score and commentary always
+  come from the **same** provider, because sequences and ball ids can't be compared across providers. Every
+  response says which provider it came from (`source`).
+- **Provider B errors change nothing.** A 5xx, a timeout or a malformed body is logged and the last good state
+  stays. The poller never stops.
+- **Not built, discussed in DESIGN.md:** automatic failover, a `raw_events` audit log, caching, and scaling to
+  many matches and instances.
+
+## Assumptions
+
+- **One process, one database file.** Correctness would hold for several processes sharing one file, because
+  SQLite locks it. Running several instances on separate machines is out of scope.
+- **One match is configured** (`match-1001`). Adding a match is a config entry in `application.yml`; nothing in
+  the code is single-match.
+- **Scores are taken as stated by the provider.** `overs` is an opaque string that is never parsed, and no
+  cricket rules are validated (only that the numbers are non-negative).
+- **A snapshot's `status` is the match status.** There is no separate status feed.
+- **Commentary is ordered by `sequence`**, with `ballId` breaking ties. Gaps are allowed, and a stale commentary
+  list never deletes a ball we already have.
+- **A rejected webhook (`400`/`422`) is not recorded as processed**, so a corrected resend with the same
+  `deliveryId` is accepted.
+- **`GET /matches/{id}/score` returns `200` with null fields before the first snapshot**, because the match
+  exists.
+
 ## Tests
 
-`./mvnw test` runs 39 tests. Here is where each required case is covered:
+`./mvnw test` (or `docker build --target test .`) runs 39 tests. Here is where each required case is covered:
 
 | Required case | Test |
 |---|---|
@@ -257,4 +346,6 @@ aggregator/src/main/java/com/fancode/aggregator/
 aggregator/src/main/resources/schema.sql   database schema
 mock-provider-a/   scenario files + CLI sender
 mock-provider-b/   match script + provider and control endpoints
+Dockerfile         one build stage, a test stage, and one runtime image per component
+docker-compose.yml mock B + aggregator (with a database volume); mock A on demand
 ```
